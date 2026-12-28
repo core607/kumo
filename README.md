@@ -7,7 +7,7 @@ Kumo (くも) aims to let a business application submit an instruction for a req
 ## Choose a demo
 
 - **This branch (Go + React)** runs a fixed order-export workflow locally.
-- **[Java comparison](https://github.com/core607/kumo-runtime/tree/java)** runs the fixed example with Java 21 and Vue.
+- **[Java 21 + Vue](https://github.com/core607/kumo-runtime/tree/java)** adds the [management console](https://github.com/core607/kumo-runtime/blob/java/docs/console.md) to the same example. Use that branch for sign-in, agent configuration, business integrations, sessions, tasks and audit history.
 
 ## Status
 
