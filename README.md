@@ -31,6 +31,10 @@ Run `./mvnw clean verify` (in PowerShell use `.\mvnw.cmd clean verify`). Start `
 
 Use a separate keypress for each decision. If a case changes at the same address, refresh and review it again. A failed question stays in history and still allows returning the draft. See [the Java request format and browser checks](docs/demo.md) before using a scripted client.
 
+## Open the management console
+
+Follow **管理后台** in the example or visit [the console](http://127.0.0.1:8788/admin/). Sign in as `admin`. First launch uses `KUMO_ADMIN_PASSWORD` or generates `.kumo-java-demo/admin-initial-password`. Keep it private and change the password after sign-in. The [console guide](docs/console.md) covers application access, Agent bindings, execution environments, tasks, sessions, roles, audit and same-origin embedding. The console and example share one JAR. File-only access mode disables both pages.
+
 ## Verify the repository
 
 Run from the repository root with the build tools above, Git and Python 3.10+. The Maven wrapper downloads Maven on first use.

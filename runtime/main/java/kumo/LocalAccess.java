@@ -57,7 +57,7 @@ final class LocalAccess {
         }
     }
 
-    static Access open(Path data) throws IOException {
+    static RunBook open(Path data) throws IOException {
         String config = System.getenv("KUMO_ACCESS_FILE");
         String provider = System.getenv().getOrDefault("KUMO_ACCESS_PROVIDER", "jvm-probe");
         var command = switch (provider) {
@@ -70,16 +70,7 @@ final class LocalAccess {
         var env = new HashMap<>(System.getenv());
         env.keySet().removeIf(k -> !Set.of("PATH", "SYSTEMROOT", "TMP", "TEMP", "LANG").contains(k.toUpperCase(Locale.ROOT)));
         var transport = new ProcessTransport(command, Duration.ofSeconds(30), null, env);
-        var directory = new Directory() {
-            public List<App> applications() { return load(Path.of(config)).applications(); }
-            public Pin bind(String agent) { return load(Path.of(config)).bind(agent); }
-            public Pin bind(App app, Route route) {
-                var settings = load(Path.of(config));
-                if (!settings.applications().contains(app)) throw new Denied(409, "接入配置已更新");
-                return settings.bind(route.agentId());
-            }
-        };
-        return new Access(directory, new RunBook(data, new Runner() {
+        return new RunBook(data, () -> load(Path.of(config)), new Runner() {
             public String location() { return "local"; }
             public String provider() { return provider; }
             public Result run(Work work, Progress progress) {
@@ -101,7 +92,7 @@ final class LocalAccess {
                 }
                 return Result.failure();
             }
-        }));
+        });
     }
 
     // Explicit file mode keeps the original API-only contract: no browser console or demo routes.
@@ -110,7 +101,8 @@ final class LocalAccess {
         try (var channel = FileChannel.open(data.resolve("case.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              var lock = channel.tryLock(); var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             if (lock == null) throw new IOException("Data directory is already in use");
-            var access = open(data);
+            var book = open(data);
+            var config = Path.of(System.getenv("KUMO_ACCESS_FILE"));
             var server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
             String host = "127.0.0.1:" + server.getAddress().getPort();
             server.setExecutor(executor);
@@ -126,14 +118,15 @@ final class LocalAccess {
                             || sites != null && (sites.size() != 1 || "cross-site".equalsIgnoreCase(sites.getFirst()))) {
                         Main.problem(exchange, 403, "禁止访问");
                     } else if (path.equals("/runs") || path.startsWith("/runs/")) {
-                        access.handle(exchange, path);
+                        try { new Access(load(config), book).handle(exchange, path); }
+                        catch (Denied invalid) { Main.problem(exchange, invalid.status, invalid.getMessage()); }
                     } else Main.problem(exchange, 404, "未找到接口");
                 }
             });
             var stopped = new CountDownLatch(1);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.stop(0);
-                access.book.shutdown();
+                book.shutdown();
                 stopped.countDown();
             }));
             server.start();

@@ -40,6 +40,7 @@ header { background: white; border-bottom: 1px solid var(--line); }
 .mark { width: 34px; border-radius: 10px; background: var(--accent); color: white; }
 .bar b { font-size: 21px; letter-spacing: -.6px; }
 .product { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 18px; }
+.admin { color: var(--accent); font-weight: 600; white-space: nowrap; text-underline-offset: .2em; }
 .mode { margin-left: auto; color: var(--muted); font-size: 13px; }
 #refresh { margin-left: 10px; gap: 8px; }
 #refresh svg { width: 16px; }
@@ -144,7 +145,8 @@ article p, #design p, .history p { white-space: pre-wrap; line-height: 1.85; }
   .bar { gap: 6px; }
   #refresh { margin-left: 5px; font-size: 13px; padding: 8px; }
   #refresh svg, .product { display: none; }
-  .mode { font-size: 12px; line-height: 1.45; text-align: right; text-wrap: balance; }
+  .mode { display: none; }
+  .admin { margin-left: auto; }
   #refresh, .mark { flex-shrink: 0; }
   .mark { width: 29px; }
   .bar b { font-size: 18px; }

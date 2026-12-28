@@ -12,7 +12,7 @@ import static kumo.Access.*;
 import static kumo.RunBook.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class RunBookTest {
+class FileCatalogTest {
     static class Service implements Directory, Runner {
         final BlockingQueue<Work> inbox = new LinkedBlockingQueue<>();
         final CountDownLatch gate = new CountDownLatch(1);
@@ -31,7 +31,9 @@ class RunBookTest {
             return List.of(new Target("one", "doc", "4", "", null),
                     new Target("two", "doc", "4", "", null));
         }
-        public Result run(Work work) {
+        public String location() { return "local"; }
+        public Result run(Work work, Progress progress) {
+            if (!progress.admitted()) return Result.failure();
             inbox.add(work);
             try {
                 if (!gate.await(5, TimeUnit.SECONDS)) return Result.failure();

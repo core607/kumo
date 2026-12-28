@@ -9,6 +9,7 @@
 
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
+    <flyway.version>13.15.0</flyway.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
 
@@ -19,6 +20,28 @@
       <version>2.22.1</version>
     </dependency>
     <dependency>
+      <groupId>org.yaml</groupId>
+      <artifactId>snakeyaml</artifactId>
+      <version>2.7</version>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+      <version>${flyway.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-mysql</artifactId>
+      <version>${flyway.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <version>9.7.0</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
       <version>6.0.3</version>
@@ -27,8 +50,13 @@
   </dependencies>
 
   <build>
+    <sourceDirectory>runtime/main/java</sourceDirectory>
+    <testSourceDirectory>runtime/test/java</testSourceDirectory>
     <finalName>kumo</finalName>
     <resources>
+      <resource>
+        <directory>runtime/main/resources</directory>
+      </resource>
       <resource>
         <directory>web/dist</directory>
         <targetPath>web</targetPath>
@@ -36,6 +64,10 @@
           <include>index.html</include>
           <include>app.js</include>
           <include>app.css</include>
+          <include>console.js</include>
+          <include>console.css</include>
+          <include>admin/index.html</include>
+          <include>admin/start.js</include>
         </includes>
       </resource>
     </resources>
@@ -90,6 +122,25 @@
             <configuration>
               <createDependencyReducedPom>false</createDependencyReducedPom>
               <filters>
+                <filter>
+                  <artifact>org.flywaydb:*</artifact>
+                  <excludes><exclude>META-INF/MANIFEST.MF</exclude></excludes>
+                </filter>
+                <filter>
+                  <artifact>org.yaml:snakeyaml</artifact>
+                  <excludes>
+                    <exclude>META-INF/MANIFEST.MF</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                  </excludes>
+                </filter>
+                <filter>
+                  <artifact>com.mysql:mysql-connector-j</artifact>
+                  <excludes><exclude>META-INF/MANIFEST.MF</exclude></excludes>
+                </filter>
+                <filter>
+                  <artifact>com.google.protobuf:protobuf-java</artifact>
+                  <excludes><exclude>META-INF/MANIFEST.MF</exclude></excludes>
+                </filter>
                 <filter>
                   <artifact>com.fasterxml.jackson.core:*</artifact>
                   <excludes>

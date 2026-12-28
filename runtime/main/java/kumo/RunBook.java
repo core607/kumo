@@ -14,6 +14,7 @@ final class RunBook implements BusinessLedger {
                List<String> mcpTools, @com.fasterxml.jackson.annotation.JsonIgnore String skillText,
                WorkerDispatch.Target target) {
         Pin {
+            skillText = Objects.requireNonNullElse(skillText, "");
             skills = skills == null ? List.of() : List.copyOf(skills);
             mcpTools = mcpTools == null ? List.of() : List.copyOf(mcpTools);
         }
@@ -81,7 +82,11 @@ final class RunBook implements BusinessLedger {
     private boolean closing;
     private IOException fault;
 
-    RunBook(Path data, Runner runner) throws IOException {
+    private final java.util.function.Supplier<Directory> live;
+    RunBook(Path data, Runner runner) throws IOException { this(data, null, runner); }
+
+    RunBook(Path data, java.util.function.Supplier<Directory> live, Runner runner) throws IOException {
+        this.live = live;
         root = Files.createDirectories(data.resolve("submissions"));
         this.runner = runner;
         var all = new ArrayList<Batch>();
@@ -124,11 +129,30 @@ final class RunBook implements BusinessLedger {
                 && b.request.requirementId().equals(request.requirementId())).toList();
     }
 
+    // Revoking a source or an earlier turn also hides results derived from it.
+    private static Set<String> visibleSteps(App app, List<Batch> history) {
+        var visible = new HashSet<String>();
+        var blocked = new HashSet<String>();
+        for (var batch : history) for (var step : batch.steps) {
+            if (!allowed(app, batch, step) || blocked.contains(step.session)
+                    || step.inputArtifact != null && !visible.contains(step.inputArtifact)) {
+                blocked.add(step.session);
+            } else visible.add(step.id);
+        }
+        return visible;
+    }
+
+    private boolean visible(App app, Batch batch) {
+        if (!app.id().equals(batch.app)) return false;
+        var ids = visibleSteps(app, subject(app.id(), batch.request));
+        return batch.steps.stream().allMatch(step -> ids.contains(step.id));
+    }
+
     private String replay(App app, String key, Request request) {
         for (var batch : batches.values()) {
             if (batch.app.equals(app.id()) && batch.key.equals(key)
                     && batch.request.projectId().equals(request.projectId())) {
-                if (!allowed(app, batch)) throw new Denied(403, "任务授权已变更");
+                if (!visible(app, batch)) throw new Denied(403, "任务授权已变更");
                 if (!batch.request.equals(request)) throw new Denied(409, "请求标识已用于其他内容");
                 return batch.id;
             }
@@ -145,7 +169,7 @@ final class RunBook implements BusinessLedger {
         // Resolve outside the state lock. Recheck identity and idempotency before dispatch.
         var targets = directory.resolve(app, request);
         synchronized (this) {
-            if (!directory.applications().contains(app)) throw new Denied(409, "接入配置已更新");
+            if ((live != null && !directory.equals(live.get())) || !directory.applications().contains(app)) throw new Denied(409, "接入配置已更新");
             String prior = replay(app, key, request);
             if (prior != null) return prior;
             if (closing || fault != null) throw new IOException();
@@ -171,6 +195,7 @@ final class RunBook implements BusinessLedger {
         var steps = new ArrayList<Step>();
         var work = new ArrayList<Work>();
         var nodes = new HashSet<String>();
+        var visible = visibleSteps(app, history);
         for (Target target : targets) {
             require(nodes.add(target.node()) && (request.node() == null || request.node().equals(target.node())));
             var route = app.route(request.projectId(), target.node());
@@ -192,13 +217,14 @@ final class RunBook implements BusinessLedger {
             step.sourceNode = route.source();
             if (!route.allowCapabilities() && step.pin.needsGrant()) throw new Denied(403, "节点未授权 Skill 或 MCP");
             step.inputArtifact = target.artifactId();
+            if (step.inputArtifact != null && !visible.contains(step.inputArtifact)) throw new Denied(403, "交付物未授权");
             step.material = material(app, target, route, history);
             var priorSteps = history.stream().flatMap(b -> b.steps.stream())
                     .filter(s -> s.node.equals(step.node)).toList();
             Step last = priorSteps.isEmpty() ? null : priorSteps.getLast();
             boolean resume = !request.restart() && last != null && last.pin.agentId.equals(step.pin.agentId)
                     && priorSteps.stream()
-                    .filter(s -> s.session.equals(last.session)).allMatch(s -> allowed(route, s));
+                    .filter(s -> s.session.equals(last.session)).allMatch(s -> visible.contains(s.id));
             if (resume && (last.result == null || last.state().equals("cleanup_pending")))
                 throw new Denied(409, "该会话已有未完成任务");
             step.session = resume ? last.session : uuid();
@@ -261,11 +287,18 @@ final class RunBook implements BusinessLedger {
                 && (step.generation == null || step.generation.equals(SystemCatalog.generation(a)))).findFirst().orElse(null);
     }
 
+    private App currentGrant(Directory directory, Batch batch, Step step) {
+        try {
+            var app = grant(live == null ? directory : live.get(), batch, step);
+            return app != null && visibleSteps(app, subject(app.id(), batch.request)).contains(step.id) ? app : null;
+        } catch (Denied invalidCatalog) { return null; }
+    }
+
     private Progress progress(Directory directory, Batch batch, Step step) {
         return new Progress() {
             public boolean admitted() {
                 synchronized (RunBook.this) {
-                    if (!step.state().equals("queued") || closing || fault != null || grant(directory, batch, step) == null)
+                    if (!step.state().equals("queued") || closing || fault != null || currentGrant(directory, batch, step) == null)
                         return false;
                     step.startedAt = now();
                     try { save(batch); return true; }
@@ -293,7 +326,7 @@ final class RunBook implements BusinessLedger {
             try {
                 synchronized (this) {
                     while (true) {
-                        App app = grant(directory, batch, step);
+                        App app = currentGrant(directory, batch, step);
                         if (closing || step.cancelling || app == null || Thread.currentThread().isInterrupted())
                             throw new InterruptedException();
                         if (inUse.getOrDefault(batch.app, 0) < app.quota()) break;
@@ -314,7 +347,9 @@ final class RunBook implements BusinessLedger {
                     if (acquired) inUse.merge(batch.app, -1, Integer::sum);
                     active.remove(step.id);
                     if (!result.status.equals("cleanup_pending")) {
-                        if (step.cancelling || grant(directory, batch, step) == null)
+                        if (live != null && !step.cancelling && currentGrant(directory, batch, step) == null)
+                            result = Result.failure();
+                        else if (step.cancelling || currentGrant(directory, batch, step) == null)
                             result = Result.from(Execution.Outcome.cancelled().withDispatch(result.dispatch));
                         else if (closing)
                             result = Result.from(Execution.Outcome.recovered("running", step.location).withDispatch(result.dispatch));
@@ -384,7 +419,7 @@ final class RunBook implements BusinessLedger {
     public synchronized void revoke(Directory directory) throws IOException {
         for (var batch : batches.values()) {
             for (var step : batch.steps) {
-                if (!step.cancelling && active.containsKey(step.id) && grant(directory, batch, step) == null)
+                if (!step.cancelling && active.containsKey(step.id) && currentGrant(directory, batch, step) == null)
                     stop(batch, step);
             }
         }
@@ -408,7 +443,9 @@ final class RunBook implements BusinessLedger {
 
     public synchronized List<View> read(App app, String id) throws IOException {
         if (fault != null) throw fault;
-        return project(app, batches.get(id));
+        var batch = batches.get(id);
+        if (batch == null || !visible(app, batch)) throw new Denied(404, "未找到运行");
+        return project(app, batch);
     }
 
     static List<View> project(App app, Batch batch) {

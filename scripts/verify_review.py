@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 from verify_handoff import REVIEW, check, server
+from verify_people import verify as verify_console
 
 
 def ready(page, label):
@@ -143,6 +144,7 @@ if __name__ == "__main__":
                           if urlsplit(route.request.url).hostname == "127.0.0.1" else route.abort())
             for scenario in (keyboard, stale_tab, interrupted):
                 scenario(context, sys.argv[1:], Path(temp))
+            verify_console(browser, sys.argv[1:], Path(temp) / "console")
         finally:
             context.close()
             browser.close()

@@ -133,7 +133,8 @@ onUnmounted(() => {
         <path d="m12 18 4-4m-4 4 4 4" />
       </svg>
       <b>Kumo</b><span class="product">需求评审</span>
-      <span class="mode">Java · Vue 3 · 离线模板</span>
+      <span class="mode">{{ state.provider && state.provider !== "offline" ? state.provider : "离线模板" }}</span>
+      <a class="admin" href="./admin/">管理后台</a>
       <button id="refresh" ref="refresh" type="button" :disabled="busy"
               @keydown.enter="guardRepeat" @click="sync(null, true)">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>

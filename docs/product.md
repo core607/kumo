@@ -9,7 +9,7 @@ This roadmap describes intended behavior. The [README](../README.md) lists the f
 - The business application owns identity, business permissions, approval, rejection and the choice of the next step. Its users stay in that application.
 - Kumo authorizes each request, selects the configured agent and environment, maintains the session and records the run and its outputs. Callers can submit work and query it without managing a session ID.
 - A worker handles one attempt, returns progress and a result or failure, then releases its execution resources. Human review consumes no execution slot.
-- Administrators manage versions, limits and troubleshooting. Model providers, skill publishing and existing delivery systems stay external.
+- Administrators manage versions, limits and troubleshooting. The [management console](console.md) versions skills and controls model and tool access. Model providers and existing delivery systems stay external.
 
 ## Delivery order
 
