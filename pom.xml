@@ -50,12 +50,10 @@
   </dependencies>
 
   <build>
-    <sourceDirectory>runtime/main/java</sourceDirectory>
-    <testSourceDirectory>runtime/test/java</testSourceDirectory>
     <finalName>kumo</finalName>
     <resources>
       <resource>
-        <directory>runtime/main/resources</directory>
+        <directory>src/main/resources</directory>
       </resource>
       <resource>
         <directory>web/dist</directory>
