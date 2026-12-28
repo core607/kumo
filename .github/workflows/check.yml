@@ -1,0 +1,76 @@
+name: Quality checks
+
+on:
+  pull_request:
+  push:
+    branches: [java]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - name: Measure the full pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_pr_size.py "${BASE:?}" "${HEAD:?}"
+      - run: python3 scripts/check_repo.py
+      - run: python3 scripts/test_pr_size.py
+
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Build Vue and replay the Java handoff
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress clean verify
+          python3 scripts/verify_handoff.py java -jar target/kumo.jar
+          python3 scripts/verify_access.py java -jar target/kumo.jar
+          python3 scripts/verify_lookup.py java -jar target/kumo.jar
+          python3 scripts/verify_live_config.py java -jar target/kumo.jar
+      - name: Exercise held keys, stale tabs and interrupted questions in Chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/review"
+          "$RUNNER_TEMP/review/bin/pip" install --only-binary=:all: playwright==1.58.0
+          "$RUNNER_TEMP/review/bin/python" scripts/verify_review.py java -jar target/kumo.jar
+
+  quality:
+    if: always()
+    needs: [check, demo]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every dependency to succeed
+        shell: python
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          import json, os
+          jobs = json.loads(os.environ["RESULTS"])
+          if not {"check", "demo"}.issubset(jobs):
+              raise SystemExit("Missing required check")
+          for job, state in jobs.items():
+              if state["result"] != "success":
+                  raise SystemExit(f"{job} ended with {state['result']}")
