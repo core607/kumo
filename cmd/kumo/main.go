@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/core607/kumo/web"
+	"github.com/core607/kumo-runtime/web"
 )
 
 func main() {

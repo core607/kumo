@@ -7,7 +7,7 @@ Kumo (くも) aims to let a business application submit an instruction for a req
 ## Choose a demo
 
 - **This branch (Go + React)** runs a fixed order-export workflow locally.
-- **[Java comparison](https://github.com/core607/kumo/tree/java)** runs the fixed example with Java 21 and Vue.
+- **[Java comparison](https://github.com/core607/kumo-runtime/tree/java)** runs the fixed example with Java 21 and Vue.
 
 ## Status
 
@@ -16,6 +16,15 @@ The [first local handoff](docs/demo.md) runs on loopback. Four short-lived proce
 The demonstration covers four runs — drafting, answering a question, revising and designing.
 
 ## Open the example
+
+Clone this branch:
+
+```sh
+git clone --branch main https://github.com/core607/kumo-runtime.git
+cd kumo-runtime
+```
+
+Use `github.com/core607/kumo-runtime` as the Go module path. Update existing imports to match. The executable is still named `kumo`.
 
 Use Go 1.27 and Node.js 24.19+ with npm. Build React 19 before compiling the Go server. Vite writes the production assets to `web/dist`. Go embeds them so the executable runs without Node.js.
 
