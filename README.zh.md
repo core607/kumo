@@ -7,7 +7,7 @@ Kumo（くも）的目标是让业务系统指定需求、节点和本次指令�
 ## 选择演示版本
 
 - **当前分支（Go + React）**：在本机演示固定的订单导出案例。
-- **[Java 对照版](https://github.com/core607/kumo-runtime/tree/java)**：用 Java 21 和 Vue 演示相同的固定案例。
+- **[Java 21 + Vue 版](https://github.com/core607/kumo-runtime/tree/java)**：在同一案例之外提供[管理后台](https://github.com/core607/kumo-runtime/blob/java/docs/console.md)，支持账号登录、Agent 配置、业务接入、会话、任务和审计。
 
 ## 当前进度
 
