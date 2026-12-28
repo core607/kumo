@@ -1,0 +1,77 @@
+name: Quality checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - name: Measure the full pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_pr_size.py "${BASE:?}" "${HEAD:?}"
+      - run: python3 scripts/check_repo.py
+      - run: python3 scripts/test_pr_size.py
+
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Test and bundle the React page
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+      - name: Check Go and replay the local handoff
+        run: |
+          test -z "$(gofmt -l cmd web/*.go)"
+          go vet ./...
+          go test -race ./...
+          go build -o bin/kumo ./cmd/kumo
+          python3 scripts/verify_handoff.py bin/kumo
+
+  quality:
+    if: always()
+    needs: [check, demo]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every dependency to succeed
+        shell: python
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          import json, os
+          jobs = json.loads(os.environ["RESULTS"])
+          if not {"check", "demo"}.issubset(jobs):
+              raise SystemExit("Missing required check")
+          for job, state in jobs.items():
+              if state["result"] != "success":
+                  raise SystemExit(f"{job} ended with {state['result']}")
