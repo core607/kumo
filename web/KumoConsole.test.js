@@ -297,3 +297,317 @@ async function fill(name, value) {
   field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input"));
   await settle();
 }
+
+test("a local draft survives tab changes and publishes only the chosen references", async () => {
+  await platform();
+  await click("Agent 管理");
+  $("#k-new").click();
+  await settle();
+  expect($("[name=id]")).toBeNull();
+  await fill("name", "纪要");
+  await fill("prompt", "归纳关键进展");
+  expect($("[name=environment]")).toBeNull();
+  await fill("model", "advanced");
+  const [first, second, restricted] = document.querySelectorAll("[name=skills]");
+  expect(restricted.disabled).toBe(true);
+  first.click();
+  $("[name=mcpTools]").click();
+  await settle();
+  expect(second.disabled).toBe(true);
+  await click("保存草稿");
+  await click("调试与试运行");
+  expect($("main").textContent).not.toContain("纪要");
+  await click("Agent 管理");
+  await click("继续编辑");
+  expect(posts).toEqual([]);
+  expect($("[name=prompt]").value).toBe("归纳关键进展");
+  await click("发布版本");
+  expect(posts).toEqual([{ id: "", version: 0, name: "纪要", prompt: "归纳关键进展",
+    model: "advanced", enabled: true, skills: [skill], mcpTools: [tool] }]);
+  expect($(".drafts")).toBeNull();
+});
+
+test("an outdated draft cannot overwrite a newer publication", async () => {
+  await platform();
+  await click("Agent 管理");
+  await click("操作");
+  $(".menu button").click();
+  await settle();
+  await click("保存草稿");
+  snapshot.agents[0].version++;
+  await vi.advanceTimersByTimeAsync(15100);
+  await click("继续编辑");
+  expect($(".editor [role=alert]").textContent).toContain("最新版本");
+  expect($(".editor footer .primary").disabled).toBe(true);
+  expect(posts).toEqual([]);
+});
+
+test("Agent details, history and deactivation preserve versioned configuration", async () => {
+  await platform();
+  await click("Agent 管理");
+  await click("编辑器");
+  for (const field of ["共享管理员", "advanced", "会审记录", skill.sha256, tool])
+    expect($(".agent-detail").textContent).toContain(field);
+  await click("版本历史");
+  expect($(".versions details").textContent).toContain(skill.sha256);
+  await click("返回列表");
+  $(".confirmation").showModal = function() { this.open = true; };
+  $(".confirmation").close = function() { this.open = false; };
+  await click("操作");
+  await click("停用");
+  await click("确认停用");
+  const { updatedBy, environment, ...published } = snapshot.agents[0];
+  expect(posts).toEqual([{ ...published, enabled: false }]);
+});
+
+test("a changed Skill digest blocks execution and must be explicitly rebound", async () => {
+  await platform();
+  snapshot.capabilities.skills[0] = { ...skill, sha256: "b".repeat(64) };
+  await vi.advanceTimersByTimeAsync(15100);
+  await click("调试与试运行");
+  await click("试运行");
+  await fill("instruction", "整理");
+  expect($("dialog [role=alert]").textContent).toContain("内容已变更");
+  expect($("dialog footer .primary").disabled).toBe(true);
+  $("dialog [aria-label=关闭]").click();
+  await settle();
+  await click("Agent 管理");
+  await click("操作");
+  $(".menu button").click();
+  await settle();
+  expect($(".editor footer .primary").disabled).toBe(true);
+  $("[name=skills]:checked").click();
+  await settle();
+  $("[name=skills]").click();
+  await settle();
+  await click("发布版本");
+  expect(posts[0].skills).toEqual([snapshot.capabilities.skills[0]]);
+});
+
+test("the debug entry lists direct calls and confirms the resolved model before dispatch", async () => {
+  await platform();
+  snapshot.runs.push({ ...run, id: "business", action: "draft" });
+  await click("调试与试运行");
+  await fill("debugAgent", "writer");
+  expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
+  await click("试运行");
+  await fill("instruction", "归纳");
+  expect($("dialog .summary").textContent).toContain("advanced");
+  expect($("dialog .summary").textContent).toContain(tool);
+  expect(posts).toHaveLength(0);
+  await click("确认试运行");
+  await click("重试原请求");
+  expect(posts).toEqual([posts[0], posts[0]]);
+  expect(posts[0]).toMatchObject({ instanceId: "test-boot", agentId: "writer", instruction: "归纳",
+    agentVersion: 2, environmentVersion: 4 });
+});
+
+test("models, Skills and MCP controls send versioned changes only to their own service", async () => {
+  await platform();
+  expect($("nav").textContent).not.toMatch(/权限与配额|全局资源策略|Skill 与 MCP|接入应用/);
+  expect($(".overview").textContent).not.toContain("并发上限");
+  await click("模型服务");
+  await click("设为默认");
+  expect(posts).toHaveLength(0);
+  await click("确认设为默认");
+  expect(posts[0]).toEqual({ action: "default", id: "advanced", version: 2 });
+  await click("停用");
+  await click("确认停用");
+  expect(posts[1]).toEqual({ action: "disable", id: "advanced", version: 2 });
+  await click("Skill 管理");
+  await click("停用");
+  await click("确认停用版本");
+  expect(posts[2]).toMatchObject({ action: "disable", revision: 5, ...skill });
+  await click("MCP 服务");
+  await click("停用");
+  await click("确认停用");
+  expect(posts[3]).toMatchObject({ action: "disable", id: "docs", version: 2 });
+  expect(fetch.mock.calls.filter(([, options]) => options.body).map(([url]) => url.split("/").at(-1)))
+    .toEqual(["models","models","skills","mcp"]);
+});
+
+test.each([
+  ["模型服务", "models", "advanced", "Agent 管理"],
+  ["集群管理", "clusters", "club", "执行环境"],
+  ["执行环境", "execution-environments", "remote", "节点绑定"],
+  ["执行引擎", "engines", "custom", "Agent 管理"],
+  ["Skill 管理", "skills", "guide@1", "Agent 管理"],
+  ["MCP 服务", "mcp", "docs", "Agent 管理"],
+])("%s lists affected settings and unfinished tasks and links to both without writing", async (page, path, key, target) => {
+  const baseItem = { version: 2, enabled: true, name: "测试资源" };
+  modules.engines.items.push({ ...baseItem, id: "custom", image: "registry.example.org/worker:2" });
+  modules.clusters.clusters.push({ ...baseItem, id: "club", context: "A", contexts: ["A"] });
+  modules["execution-environments"].environments.push({ ...baseItem, id: "remote", location: "local",
+    allocations: {}, capacity: 4, used: {} });
+  modules[path].references = { [key]: ["关联配置甲"] };
+  modules[path].active = { [key]: ["待执行任务乙"] };
+  await click(page);
+  await click("删除");
+  expect($(".impact").textContent).toContain("关联配置甲");
+  expect($(".impact").textContent).toContain("待执行任务乙");
+  const confirm = [...document.querySelectorAll("button")].find(b => b.textContent.trim().startsWith("确认删除"));
+  expect(confirm.disabled).toBe(true);
+  confirm.form?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await click("前往" + target);
+  expect($("nav [aria-current=page]").textContent).toBe(target);
+  await click(page);
+  await click("停用");
+  expect($(".impact").textContent).toContain("关联配置甲");
+  expect([...document.querySelectorAll("button")].find(b => b.textContent.trim().startsWith("确认停用")).disabled).toBe(false);
+  await click("前往任务管理");
+  expect($("nav [aria-current=page]").textContent).toBe("任务管理");
+  expect(posts).toEqual([]);
+});
+
+test("hidden names and redacted results still block deletion without exposing links", async () => {
+  modules.mcp.references = { docs: ["保密的 Agent 名称"] };
+  modules.mcp.active = { docs: ["存在关联记录"] };
+  await mount(["mcp.view", "mcp.delete", "tasks.view"]);
+  await click("MCP 服务");
+  await click("删除");
+  expect($("main").textContent).not.toContain("保密的 Agent 名称");
+  expect($(".impact").textContent).toContain("存在关联记录");
+  expect($(".impact button")).toBeNull();
+  expect($("footer .danger").disabled).toBe(true);
+});
+
+test("MCP editing warns on deactivation and a pending task alone prevents deletion", async () => {
+  modules.mcp.active = { docs: ["等待调用资料库"] };
+  await click("MCP 服务");
+  await click("编辑");
+  expect($(".impact")).toBeNull();
+  $("[name=enabled]").click();
+  await settle();
+  expect($(".impact").textContent).toContain("等待调用资料库");
+  await click("返回 MCP 服务");
+  await click("删除");
+  expect($("footer .danger").disabled).toBe(true);
+  expect($("[role=alert]").textContent).toContain("等待关联任务结束");
+});
+
+test("legacy deployments keep the original publication shape and have no policy writes", async () => {
+  expect($("[data-page=policy]")).toBeNull();
+  await click("Agent 管理");
+  await click("操作");
+  $(".menu button").click();
+  await settle();
+  expect($("[name=model]")).toBeNull();
+  await click("发布版本");
+  const { environment, ...agent } = snapshot.agents[0];
+  expect(posts).toEqual([{ ...agent, prompt: "", model: "", mcpTools: [], skills: [] }]);
+});
+
+test("a missing policy default cannot silently select the deployment model", async () => {
+  await platform();
+  snapshot.agents[0].model = "";
+  snapshot.policy.defaultModel = "";
+  snapshot.policy.disabledModels = ["basic", "advanced"];
+  await vi.advanceTimersByTimeAsync(15100);
+  await click("调试与试运行");
+  await click("试运行");
+  await fill("instruction", "确认配置");
+  expect($("dialog .summary").textContent).not.toContain("basic");
+  expect($("dialog footer .primary").disabled).toBe(true);
+  $("dialog [aria-label=关闭]").click();
+  await settle();
+  await click("模型服务");
+  expect(posts).toHaveLength(0);
+  expect($(".models")).not.toBeNull();
+});
+
+test("a concurrent model update invalidates confirmation and a new instance invalidates local debug", async () => {
+  await platform();
+  await click("模型服务");
+  await click("设为默认");
+  modules.models.items[1].version++;
+  $("header [aria-label=刷新]").click();
+  await settle();
+  expect($(".models dialog footer .primary").disabled).toBe(true);
+  $(".models dialog [aria-label=关闭]").click();
+  await settle();
+  await click("调试与试运行");
+  await click("试运行");
+  await fill("instruction", "整理");
+  snapshot.instanceId = "new-instance";
+  await vi.advanceTimersByTimeAsync(15100);
+  expect($("dialog [role=alert]").textContent).toContain("策略已更新");
+  expect($("dialog footer .primary").disabled).toBe(true);
+  expect(posts).toEqual([]);
+});
+
+test("task details show recorded bindings even after the Agent has changed", async () => {
+  await platform();
+  Object.assign(run, { model: "previous-model", skills: [{ ...skill, version: "3" }], mcpTools: [] });
+  await click("运行概览");
+  $("[data-run=run]").click();
+  await settle();
+  await click("技术信息");
+  const content = $(".run-page").textContent;
+  expect(content).toContain("previous-model");
+  expect(content).toContain("guide@3");
+  expect(content).not.toContain("advanced");
+  expect(content).not.toContain(tool);
+  expect(posts).toEqual([]);
+});
+
+test.each([
+  ["applications", "接入系统", ["systems"]], ["bindings", "节点绑定", ["bindings","execution-environments"]],
+  ["agents", "Agent 管理", []], ["models", "模型服务", ["models"]], ["engines", "执行引擎", ["engines"]],
+  ["clusters", "集群管理", ["clusters"]], ["environments", "执行环境", ["execution-environments"]],
+  ["skills", "Skill 管理", ["skills"]], ["mcp", "MCP 服务", ["mcp"]],
+])("a single %s viewer gets only the related menu and read endpoints", async (key,title,paths) => {
+  fetch.mockClear();
+  await mount([key + ".view"]);
+  expect(document.querySelectorAll("nav [data-page]")).toHaveLength(1);
+  expect($("nav [data-page]").dataset.page).toBe(key);
+  expect($("h1").textContent).toBe(title);
+  expect($("main .primary")).toBeNull();
+  expect(fetch.mock.calls.map(([url]) => url.split("/").at(-1))).toEqual(["kumo", ...paths]);
+  expect(posts).toEqual([]);
+  $("header [aria-label=刷新]").click();
+  await settle();
+  expect(fetch.mock.calls.map(([url]) => url.split("/").at(-1)).sort()).toEqual(["kumo", ...paths, "kumo", ...paths].sort());
+});
+
+test("only the explicit standalone local administrator entry can open debug", async () => {
+  expect($("nav [data-page=debug]")).not.toBeNull();
+  await mount(["*"], true);
+  expect($("nav [data-page=debug]")).toBeNull();
+  await mount(["*"], false, false);
+  expect($("nav [data-page=debug]")).toBeNull();
+  await mount(["agents.view"], false);
+  expect($("nav [data-page=debug]")).toBeNull();
+  snapshot.localDebug = false;
+  await mount();
+  expect($("nav [data-page=debug]")).toBeNull();
+  expect($("main").textContent).not.toContain("试运行");
+});
+
+test("read-only overview and accounts with no page do not expose tasks or configuration", async () => {
+  await mount(["overview.view"]);
+  expect($("[data-metric=runs]").disabled).toBe(true);
+  expect($(".latest .text")).toBeNull();
+  expect($(".latest button[data-run]").disabled).toBe(true);
+  await mount([]);
+  expect($("nav [data-page]")).toBeNull();
+  expect($("main").textContent).toContain("没有可访问的管理页面");
+});
+
+test("overview links to task management and no longer carries an old status filter", async () => {
+  await click("查看全部");
+  expect($("nav [data-page=tasks]").getAttribute("aria-current")).toBe("page");
+  expect($("#k-filter").value).toBe("");
+  expect($("table[aria-label=全部任务] [data-run=run]")).not.toBeNull();
+  $("[data-run=run]").click();
+  await settle();
+  await click("查看会话");
+  await click("返回任务列表");
+  expect($("table[aria-label=全部任务] [data-run=run]")).not.toBeNull();
+});
+
+test("an overview-only viewer sees the pinned Agent name after a new release", async () => {
+  Object.assign(run, { agentName: "旧版编辑", agentVersion: 1, startedAt: new Date().toISOString() });
+  await mount(["overview.view"], false, false);
+  expect($(".latest").textContent).toContain("旧版编辑");
+  expect($(".latest").textContent).not.toContain("writer");
+});
