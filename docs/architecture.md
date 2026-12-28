@@ -1,6 +1,6 @@
 # Runtime boundaries
 
-This is a design map for the [initial requirements](product.md). The [local demonstration](demo.md) implements one fixed handoff with a Vue 3 review page packaged by Maven alongside a Java 21 HTTP service, a JSON snapshot and a fresh JVM per run. [Business runs](access.md) add authenticated loopback clients and durable sessions. Production storage and cluster integration remain design targets.
+This is a design map for the [initial requirements](product.md). The [local demonstration](demo.md) implements one fixed handoff with a Vue 3 review page packaged by Maven alongside a Java 21 HTTP service, a JSON snapshot and a fresh JVM per run. [Business runs](access.md) add authenticated loopback clients and durable sessions. The [management console](console.md) provides configuration, authentication, role checks and auditing. Optional MySQL and Kubernetes adapters have separate deployment requirements.
 
 ## One request, one run
 

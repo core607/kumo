@@ -7,7 +7,7 @@ probes and restarts the server on the same directory. Neither probe calls a mode
 
 To try your own caller, put the following JSON in a private file. Set `KUMO_ACCESS_FILE`
 to its path and set `KUMO_CLIENT_DEMO` separately to a unique random secret of at least 16
-characters. Start the JAR from the repository root. Setting the file disables the legacy order UI and its case store. Omit the file to disable business access.
+characters. Start the JAR from the repository root. Setting the file disables the legacy order UI and its case store. Omit the file to run the example and [management console](console.md), which use separately configured application keys for business runs.
 The local default is `jvm-probe`. For `KUMO_ACCESS_PROVIDER=python-probe`, set
 `KUMO_PYTHON` to the Python 3.10+ executable if python3 is unavailable.
 

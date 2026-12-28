@@ -1,4 +1,4 @@
-"""Two HTTP callers. No UI, scenario routes, fixed business IDs or model account."""
+"""Run the Worker contracts plus file-based and console-managed access checks."""
 from contextlib import contextmanager
 from http.client import HTTPConnection
 import json
@@ -124,3 +124,11 @@ if __name__ == "__main__":
     for backend in ("jvm-probe", "python-probe"):
         with TemporaryDirectory() as data:
             replay(Path(data), backend, sys.argv[1:])
+
+    # Launch the console scenarios in isolated processes: their temporary settings must
+    # not inherit the file clients or activate a developer's real model or database.
+    root = Path(__file__).resolve().parents[1]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("KUMO_")}
+    subprocess.run([sys.executable, "-m", "unittest", "discover"], cwd=root / "worker", env=env, check=True)
+    for script in ("verify_managed.py", "verify_roles.py"):
+        subprocess.run([sys.executable, str(root / "scripts" / script), *sys.argv[1:]], env=env, check=True)
