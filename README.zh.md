@@ -7,7 +7,7 @@ Kumo（くも）的目标是让业务系统指定需求、节点和本次指令�
 ## 选择演示版本
 
 - **当前分支（Go + React）**：在本机演示固定的订单导出案例。
-- **[Java 对照版](https://github.com/core607/kumo/tree/java)**：用 Java 21 和 Vue 演示相同的固定案例。
+- **[Java 对照版](https://github.com/core607/kumo-runtime/tree/java)**：用 Java 21 和 Vue 演示相同的固定案例。
 
 ## 当前进度
 
@@ -16,6 +16,15 @@ Kumo（くも）的目标是让业务系统指定需求、节点和本次指令�
 演示分四次运行完成起草、追问、修订和技术设计。
 
 ## 打开演示
+
+从新仓库检出当前分支：
+
+```sh
+git clone --branch main https://github.com/core607/kumo-runtime.git
+cd kumo-runtime
+```
+
+Go 模块路径为 `github.com/core607/kumo-runtime`。已有调用方需更新导入路径，可执行文件仍叫 `kumo`。
 
 准备 Go 1.27、Node.js 24.19 或更高版本和 npm。先用 Vite 构建 React 19 页面，再编译 Go 服务。程序会嵌入 `web/dist` 里的资源，运行时无需安装 Node.js。
 
