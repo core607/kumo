@@ -14,9 +14,16 @@ Kumo（くも）的目标是让业务系统指定需求、节点和本次指令�
 
 ## Java 对照实现
 
-本分支使用 Java 21 和 Vue 3，与 [Go + React 主线](https://github.com/core607/kumo/tree/main)共用六步操作流程和验收脚本。两个版本同时启动时请使用不同端口与独立数据目录。
+本分支使用 Java 21 和 Vue 3，与 [Go + React 主线](https://github.com/core607/kumo-runtime/tree/main)共用六步操作流程和验收脚本。两个版本同时启动时请使用不同端口与独立数据目录。
 
 ## 打开演示
+
+从新仓库检出当前分支：
+
+```sh
+git clone --branch java https://github.com/core607/kumo-runtime.git
+cd kumo-runtime
+```
 
 准备好 JDK 21 或更高版本、Node.js 24.19 或更高版本和 npm。Maven 会按锁文件安装依赖，用 Vite 构建 Vue 页面，运行 Java 与前端组件测试，再打包成一个 JAR。运行时只需 Java。
 

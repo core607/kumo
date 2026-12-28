@@ -14,9 +14,16 @@ The demonstration covers four runs — drafting, answering a question, revising 
 
 ## Java comparison
 
-This branch uses Java 21 and Vue 3. It shares the six-step interaction and verification script with [the Go and React implementation](https://github.com/core607/kumo/tree/main). Give each server its own data directory and port.
+This branch uses Java 21 and Vue 3. It shares the six-step interaction and verification script with [the Go and React implementation](https://github.com/core607/kumo-runtime/tree/main). Give each server its own data directory and port.
 
 ## Open the example
+
+Clone this branch:
+
+```sh
+git clone --branch java https://github.com/core607/kumo-runtime.git
+cd kumo-runtime
+```
 
 Install JDK 21 or later and Node.js 24.19+ with npm. Maven installs locked dependencies, builds the Vue page with Vite, runs the Java and component tests and packages the result. Node.js is only needed at build time.
 
